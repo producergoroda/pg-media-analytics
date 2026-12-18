@@ -1,4 +1,4 @@
-import {client,collect,code} from './collect.js?v=3';
+import {client,collectBoth,code} from './collect.js?v=4';
 const $=id=>document.getElementById(id);
 const show=s=>{$('status').textContent=s};
 const bridge=window.vkBridge;
@@ -67,36 +67,32 @@ $('start').onclick=async()=>{
       return show('VK не выдал право stats. Проверьте разрешения приложения.');
     }
     stage='groups.getById';
-    const result=await collect(client(send,auth.access_token),show,post?[Number(post)]:[]);
+    const result=await collectBoth(()=>client(send,auth.access_token),show,post?[Number(post)]:[]);
     const check=result.checks;
     check.stats_previously_allowed=previousGrant;
     check.expires_reported_by_vk=Number.isSafeInteger(auth.expires)?auth.expires:null;
     stage='Подготовка файла';
-    const lines=['Авторизация прошла успешно.',
-      'Стена · записей за период — '+result.posts.length+(check.wall?'':' (проверена не полностью)')];
-    if(Number.isInteger(check.wall_owner_total))lines.push('Всего записей сообщества по данным VK — '+check.wall_owner_total);
-    if(check.probe_outside_selection)lines.push('Охват проверяем на одной записи вне выборки. В отчёт она не входит.');
-    if(check.wall_range){
-      const fmt=t=>new Date((t+10800)*1000).toISOString().slice(0,10);
-      lines.push('Проверены даты на стене · '+check.wall_range.map(fmt).join(' — '));
+    const lines=['Авторизация прошла успешно.'];
+    for(const source of [result.archive,result]){
+      if(!source)continue;
+      lines.push('',(source.group_name||'Сообщество')+' · '+(source.group_id||'@producergoroda'));
+      if(source.unavailable||!source.group_id){
+        lines.push('Ошибка получения сообщества · '+describe(source.code??source.errors[0].code));
+        continue;
+      }
+      const c=source.checks;
+      lines.push('Записей за период — '+source.posts.length+(c.wall?'':' (неполная проверка)'));
+      if(c.archive_matches!=null)lines.push('Совпадений с архивом — '+c.archive_matches+' из 4');
+      const views=source.posts.filter(p=>Number.isSafeInteger(p.views));
+      if(views.length)lines.push('Накопленные просмотры — '+views.reduce((sum,p)=>sum+p.views,0)+' по '+views.length+' записям');
+      if(c.daily)lines.push('Дневных интервалов — '+source.days.length);
+      if(c.reach==='called')lines.push('Охват получен для '+source.reach.length+' из '+source.posts.length+' записей.');
+      if(c.probe_outside_selection)lines.push('Проба охвата вне периода исключена из отчёта.');
+      if(c.reuse)lines.push('Повтор stats.get успешен.');
+      const issues=new Set(source.errors.map(e=>e.method.split('.')[0]));
+      if(issues.has('stats'))lines.push('Часть статистики VK недоступна. Подробности в JSON.');
+      if(issues.has('wall'))lines.push('Ошибка чтения стены. Подробности в JSON.');
     }
-    const seen=new Set();
-    for(const a of result.attempts){
-      const route=a.route==='https'?'HTTPS':'Bridge';
-      const reason=({network:'сеть или CORS',invalid_response:'неожиданный ответ'})[a.error_type]
-        ?? (a.error_type+' № '+a.error_code+(a.error_type==='api_error'&&a.error_code===3?' (неизвестный метод)':''));
-      const label=a.method+' · '+route+' · '+(a.ok?'успешно':reason);
-      if(!seen.has(label))lines.push(label);
-      seen.add(label);
-    }
-    if(check.daily)lines.push('Дневных интервалов — '+result.days.length);
-    if(check.reach==='called')lines.push('Охват получен для '+result.reach.length+' из '+result.posts.length+' записей.');
-    if(check.reach==='no_id')lines.push('Для проверки охвата нужен ID записи.');
-
-    lines.push(check.daily?'Повтор stats.get · '+(check.reuse?'успешен':'ошибка'):
-      'Повтор stats.get не выполнялся.'+(check.group_reuse?' Повтор groups.getById успешен.':''));
-    for(const e of result.errors)if(!e.method.startsWith('stats.'))lines.push(e.method+' · '+describe(e.code));
-    if(result.reach.length)lines.push('Охват указан на момент запроса для публикаций за выбранный период.');
     show(lines.join('\n'));
     const json=JSON.stringify(result,(key,v)=>/token|secret|request_params|authorization/i.test(key)?undefined:v,2);
     if(json.includes(auth.access_token))throw Error();

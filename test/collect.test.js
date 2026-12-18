@@ -104,3 +104,15 @@ test('absent config and December-only wall do not contaminate the autumn report'
   assert.deepEqual(r.reach,[]);
   assert.deepEqual(r.posts,[]);
 });
+test('keep current and archived walls separate, validate historical post IDs',async()=>{
+  const {collectBoth,archiveId}=await import('../web/collect.js');
+  const r=await collectBoth(()=>async(m,p)=>{
+    if(m==='groups.getById')return p.group_id===archiveId?{groups:[{id:archiveId}]}:group;
+    if(m==='wall.get')return {count:1,items:[{id:1,owner_id:p.owner_id,date:until+1}]};
+    if(m==='wall.getById')return {items:[{owner_id:-archiveId,id:106,date:from,views:{count:33}},{owner_id:-14,id:107,date:from},{owner_id:-archiveId,id:108,date:until}]};
+    throw {error_code:3};
+  },()=>{},[]);
+  assert.equal(r.posts.length,0);
+  assert.equal(r.archive.checks.archive_matches,1);
+  assert.deepEqual(r.archive.posts,[{post_id:106,date:from,views:33}]);
+});

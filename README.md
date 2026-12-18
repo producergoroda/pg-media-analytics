@@ -18,3 +18,5 @@ Node.js 22+, npm ci, npm run build, npm test. Сборка включает тр
 Источники — [схема VK API 5.199](https://github.com/VKCOM/vk-api-schema/blob/master/stats/methods.json), [VK Bridge](https://github.com/VKCOM/vk-bridge), [типизация версии 3.1.0](https://www.npmjs.com/package/@vkontakte/vk-bridge/v/3.1.0).
 
 Для браузерной проверки выполните npx playwright install chromium и npm run browser или задайте CHROMIUM_PATH. Скрипт перехватывает все запросы локально. Поле stats_previously_allowed показывает наличие согласия при запуске, если клиент поддерживает VKWebAppCheckAllowedScopes. Поле expires_reported_by_vk сохраняет только числовое значение expires, когда VK его вернул. Отсутствие значения не гарантирует бессрочный доступ.
+
+Версия 4 проверяет две стены. Основная запись выгрузки соответствует @producergoroda. Отдельный объект archive содержит результат по ID 233032708 из реестра ассоциации. Четыре сентябрьские ссылки проверяются по ID, владельцу и дате. Архивные просмотры не подставляются в ответы API. Если обе ссылки указывают на одну стену, повторного сбора нет.
