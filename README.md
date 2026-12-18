@@ -16,3 +16,5 @@
 Node.js 22+, npm ci, npm run build, npm test. Сборка включает транспорт VK Bridge без QA-логгера. Внешние сетевые подключения страницы заблокированы CSP. Обмен с VK проходит через Bridge. Выгрузка создаётся локально.
 
 Источники — [схема VK API 5.199](https://github.com/VKCOM/vk-api-schema/blob/master/stats/methods.json), [VK Bridge](https://github.com/VKCOM/vk-bridge), [типизация версии 3.1.0](https://www.npmjs.com/package/@vkontakte/vk-bridge/v/3.1.0).
+
+Для браузерной проверки выполните npx playwright install chromium и npm run browser или задайте CHROMIUM_PATH. Скрипт перехватывает все запросы локально. Поле stats_previously_allowed показывает наличие согласия при запуске, если клиент поддерживает VKWebAppCheckAllowedScopes. Поле expires_reported_by_vk сохраняет только числовое значение expires, когда VK его вернул. Отсутствие значения не гарантирует бессрочный доступ.

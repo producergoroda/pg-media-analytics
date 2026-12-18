@@ -26,6 +26,7 @@ async function send(name,args){
 function describe(n){
   return ({5:'токен недействителен',6:'лимит запросов',7:'нет прав',15:'доступ закрыт',100:'проверьте параметры','-1':'нет ответа VK',unknown:'нет ответа или отказ'})[n] || 'ошибка VK № '+n;
 }
+let previousGrant=null;
 async function init(){
   if(!bridge || Number(params.get('vk_app_id'))!==app || (!native && (parent===window || (parentOrigin && !allowed(parentOrigin))))){
     show('Войдите в аккаунт с доступом к статистике сообщества и откройте мини-приложение.');
@@ -37,6 +38,18 @@ async function init(){
     $('open').hidden=true;
     $('actions').hidden=false;
     show('VK Bridge подключён. Подтвердите доступ к статистике.');
+    // Check existing consent without requesting a token. Older clients may lack this method.
+    try{
+      const data=await send('VKWebAppCheckAllowedScopes',{scopes:'stats'});
+      const permission=data.result?.find(x=>x.scope==='stats');
+      if(typeof permission?.allowed==='boolean' && !$('start').disabled){
+        previousGrant=permission.allowed;
+        if(previousGrant){
+          show('Разрешение stats уже выдано. Проверьте доступ к данным.');
+          $('start').textContent='Получить данные';
+        }
+      }
+    }catch{}
   }catch{show('VK Bridge не ответил. Откройте приложение заново внутри ВКонтакте.')}
 }
 $('start').onclick=async()=>{
@@ -56,6 +69,9 @@ $('start').onclick=async()=>{
     stage='groups.getById';
     const result=await collect(client(send,auth.access_token),show,post?[Number(post)]:[]);
     const check=result.checks;
+    check.stats_previously_allowed=previousGrant;
+    check.expires_reported_by_vk=Number.isSafeInteger(auth.expires)?auth.expires:null;
+    stage='Подготовка файла';
     const lines=['Авторизация прошла успешно.',
       'stats.get · '+(check.daily?'интервалов за период — '+result.days.length:'нет данных'),
       'stats.getPostReach · '+(check.reach==='probe_only'?'проверен вне выборки':check.reach==='no_id'?'нужен ID записи':'получено записей '+result.reach.length+' из '+result.posts.length),
