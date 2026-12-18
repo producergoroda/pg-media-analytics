@@ -1,0 +1,19 @@
+name: RUTUBE public channel check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - integrations/rutube/collect.py
+      - .github/workflows/rutube-check.yml
+permissions:
+  contents: read
+jobs:
+  verify-channel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -B integrations/rutube/collect.py --check
