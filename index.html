@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<title>PG Media Analytics · ВКонтакте</title>
+<link rel="stylesheet" href="web/style.css">
+<script defer src="web/bridge.js"></script><script type="module" src="web/app.js"></script>
+</head><body>
+<main><header><b>ПГ</b> PG Media Analytics</header>
+<h1>Статистика ВКонтакте</h1>
+<p>«Продюсер города» · @producergoroda<br>1 сентября — 30 ноября 2026 года, МСК</p>
+<p id="status" role="status">Подключаем VK Bridge…</p>
+<a id="open" href="https://vk.ru/app54975640" target="_blank" rel="noopener noreferrer">Открыть во ВКонтакте</a>
+<section hidden id="actions">
+<details><summary>Указать номер записи вручную</summary>
+<label>Если стена недоступна, введите ID записи сообщества для проверки охвата.
+<input type="text" inputmode="numeric" id="post" placeholder="Например, 1234" maxlength="12"></label></details>
+<button id="start">Разрешить доступ и получить данные</button>
+<a id="download" hidden download="pg-vk-2026-09-11.json">Скачать JSON</a>
+</section>
+<footer>Запрашиваем только право stats. Токен используется в памяти на время проверки. Данные можно сохранить отдельным файлом без токена.</footer>
+</main></body></html>
