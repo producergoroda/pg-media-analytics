@@ -11,6 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 MSK = timezone(timedelta(hours=3))
+CHANNEL_ID = 73028462
 API = "https://rutube.ru/api/video/person/"
 
 
@@ -43,25 +44,17 @@ def count(raw):
     return None
 
 
-# Public episode links from t.me/producer_goroda/678 and /682.
-EPISODES = ("e53360ccb4dde0a443341ab9497dce44", "3981e9332c62a42195871b70dd2ca5b6")
-
-
-def discover(get=fetch):
-    owners = set()
-    for identifier in EPISODES:
-        item = get(f"https://rutube.ru/api/video/{identifier}/?format=json")
-        if not isinstance(item, dict) or item.get("id") != identifier or not isinstance(item.get("author"), dict):
-            raise ValueError("Не подтверждён выпуск")
-        author = item["author"]
-        owner = count(author.get("id"))
-        name = " ".join(str(author.get("name", "")).casefold().replace("ё", "е").split())
-        if not owner or "продюсер города" not in name:
-            raise ValueError("Проверьте название канала и ID")
-        owners.add(owner)
-    if len(owners) != 1:
-        raise ValueError("Выпуски разных авторов")
-    return owners.pop()
+def check_channel(get=fetch):
+    """Verify a live public feed without writing any videos or metrics."""
+    data = get(f"{API}{CHANNEL_ID}/?page=1&format=json&origin__type=")
+    items = data.get("results") if isinstance(data, dict) else None
+    if not isinstance(items, list) or not items:
+        raise ValueError("Channel identity not confirmed")
+    for item in items:
+        author = item.get("author") if isinstance(item, dict) else None
+        if not isinstance(author, dict) or count(author.get("id")) != CHANNEL_ID:
+            raise ValueError("Channel mismatch")
+    return CHANNEL_ID
 
 
 def timestamp(video):
@@ -77,6 +70,8 @@ def timestamp(video):
 
 def collect(channel, start, end, get=fetch, pause=time.sleep):
     channel = channel_number(str(channel))
+    if channel != CHANNEL_ID:
+        raise ValueError("ID канала не совпал")
     if end < start:
         raise ValueError("Проверьте границы периода")
     rows = {}
@@ -135,16 +130,22 @@ def collect(channel, start, end, get=fetch, pause=time.sleep):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--channel", type=channel_number)
+    parser.add_argument("--channel", type=channel_number, default=CHANNEL_ID, choices=[CHANNEL_ID])
+    parser.add_argument("--check", action="store_true")
     parser.add_argument("--from", type=date.fromisoformat, dest="start", default="2026-09-01")
     parser.add_argument("--to", type=date.fromisoformat, dest="end", default="2026-11-30")
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    if Path(__file__).resolve().parents[2] in args.output.resolve().parents:
+    if args.check == bool(args.output):
+        parser.error("Укажите либо --check, либо --output")
+    if args.output and Path(__file__).resolve().parents[2] in args.output.resolve().parents:
         parser.error("Сохраняйте выгрузки вне репозитория")
     try:
-        report = collect(args.channel or discover(), args.start, args.end)
-        report["checks"]["channel_source"] = "explicit" if args.channel else "two_episodes"
+        if args.check:
+            print("RUTUBE channel verified:", check_channel())
+            return 0
+        report = collect(args.channel, args.start, args.end)
+        report["checks"]["channel_source"] = "confirmed_id"
         content = json.dumps(report, ensure_ascii=False, indent=2)
         fd = os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as file:

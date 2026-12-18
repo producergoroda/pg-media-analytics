@@ -27,8 +27,6 @@ def commands(directory, now):
             if platform=='max':
                 for name in ('MAX_CHAT_ID','MAX_CHANNEL_TITLE'):
                     env[name]=os.getenv(name,'')
-            elif os.getenv('RUTUBE_CHANNEL_ID'):
-                cmd.extend(['--channel',os.environ['RUTUBE_CHANNEL_ID']])
         for name in SECRET_NAMES:
             if not name.startswith(platform.upper()+'_'):
                 continue

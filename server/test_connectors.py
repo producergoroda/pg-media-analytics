@@ -41,6 +41,10 @@ class ConnectorTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 media_summary('max')
             video={'published_at':'2026-12-03T00:00:00Z','id':'a'*32,'comments':0,'views':3}
-            data=dict(base,platform='rutube',channel_id=99,videos=[video],checks={'channel_source':'two_episodes'},to='2026-12-18')
+            data=dict(base,platform='rutube',channel_id=73028462,videos=[video],checks={'channel_source':'confirmed_id'},to='2026-12-18')
             (Path(root)/'rutube-example.json').write_text(json.dumps(data))
             self.assertEqual(media_posts('rutube')['items'][0]['comments'],0)
+            data['channel_id']=99
+            (Path(root)/'rutube-example.json').write_text(json.dumps(data))
+            with self.assertRaises(ValueError):
+                media_posts('rutube')

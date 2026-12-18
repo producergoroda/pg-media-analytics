@@ -38,11 +38,10 @@ def load(platform):
             if data.get("group_id") != 233032708 or data.get("screen_name") != "producer_goroda":
                 continue
         else:
-            expected = os.getenv("MAX_CHAT_ID" if platform=="max" else "RUTUBE_CHANNEL_ID")
+            expected = os.getenv("MAX_CHAT_ID") if platform=="max" else "73028462"
             if data.get("platform") != platform:
                 continue
-            auto = platform=="rutube" and data.get("checks",{}).get("channel_source")=="two_episodes"
-            if (not expected and not auto) or (expected and str(data.get("channel_id")) != expected):
+            if not expected or str(data.get("channel_id")) != expected:
                 continue
         snapshots.append((when(data["collected_at"]), data))
     if not snapshots:

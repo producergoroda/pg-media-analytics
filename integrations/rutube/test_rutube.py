@@ -9,11 +9,11 @@ spec.loader.exec_module(rt)
 
 
 def video(i, stamp):
-    return {"id": f"{i:032x}", "author": {"id": 123}, "created_ts": stamp, "duration": "30"}
+    return {"id": f"{i:032x}", "author": {"id": 73028462}, "created_ts": stamp, "duration": "30"}
 
 
 def run(pages):
-    return rt.collect("https://rutube.ru/channel/123/", date(2026, 9, 1),
+    return rt.collect("https://rutube.ru/channel/73028462/", date(2026, 9, 1),
                       date(2026, 11, 30), lambda url: pages.pop(0), lambda _: None)
 
 
@@ -44,15 +44,15 @@ class TestRutube(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rt.channel_number(bad)
 
-    def test_discover(self):
-        def fake(url):
-            return {"id": url.split("/")[-2], "author": {"id": 123, "name": "Продюсер города"}}
-        self.assertEqual(rt.discover(fake), 123)
-        for override in [{"name": "Чужой канал"}, {"id": 124}]:
-            def bad(url):
-                result = fake(url)
-                if rt.EPISODES[1] in url:
-                    result["author"].update(override)
-                return result
+    def test_identity_only(self):
+        def get(url):
+            self.assertIn("/person/73028462/", url)
+            return {"results":[video(1,"2026-01-01T00:00:00Z")]}
+        self.assertEqual(rt.check_channel(get),73028462)
+        for items in ([], [{"author":{"id":123}}], [None]):
             with self.assertRaises(ValueError):
-                rt.discover(bad)
+                rt.check_channel(lambda url:{"results":items})
+
+    def test_channel_pinned(self):
+        with self.assertRaises(ValueError):
+            rt.collect(123,date.today(),date.today(),lambda url:self.fail("unexpected request"))
