@@ -49,3 +49,39 @@ test('no wall records, no false reach success',async()=>{
   const r=await collect(async m=>m==='groups.getById'?group:m==='wall.get'?{items:[],count:0}:[]);
   assert.equal(r.checks.reach,'no_id');
 });
+test('Bridge error 3 uses token only in a POST to the configured VK API',async()=>{
+  const send=async name=>{
+    if(name==='VKWebAppGetConfig')return {api_host:'https://api.vk.ru/'};
+    throw {error_type:'client_error',error_data:{error_code:3,error_reason:'private'}};
+  };
+  const api=client(send,'private',async()=>{},async(url,opts)=>{
+    assert.equal(url,'https://api.vk.ru/method/stats.get');
+    assert.equal(opts.method,'POST');
+    assert.equal(opts.redirect,'error');
+    assert.equal(opts.credentials,'omit');
+    assert.equal(opts.body.get('access_token'),'private');
+    return {json:async()=>({response:[{period_from:from}]})};
+  });
+  assert.equal((await api('stats.get',{})).length,1);
+  assert.equal(api.attempts[0].error_type,'client_error');
+  assert.equal(api.attempts[1].route,'https');
+  assert(!JSON.stringify(api.attempts).includes('private'));
+});
+test('untrusted host refused, wall counters retained on error 3',async()=>{
+  let requests=0;
+  const api=client(async(name,args)=>{
+    if(name==='VKWebAppGetConfig')return {api_host:'https://api.vk.ru.example.org'};
+    if(args.method==='groups.getById')return {response:group};
+    if(args.method==='wall.get')return {response:{items:[{...post(1,from),views:{count:11},likes:{count:0},text:'private'}],count:1}};
+    throw {error_type:'api_error',error_data:{error_code:3,request_params:['private']}};
+  },'private',async()=>{},async()=>{requests++});
+  const result=await collect(api);
+  assert.equal(requests,0);
+  assert.equal(result.checks.group_reuse,true);
+  assert.equal(result.checks.reuse,undefined);
+  assert.equal(result.posts[0].views,11);
+  assert.equal(result.posts[0].likes,0);
+  assert.equal(result.errors[0].source,'config');
+  assert.equal(result.attempts[0].error_type,'api_error');
+  assert(!JSON.stringify(result).includes('private'));
+});

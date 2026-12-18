@@ -13,7 +13,7 @@
 
 ## Разработка
 
-Node.js 22+, npm ci, npm run build, npm test. Сборка включает транспорт VK Bridge без QA-логгера. Внешние сетевые подключения страницы заблокированы CSP. Обмен с VK проходит через Bridge. Выгрузка создаётся локально.
+Node.js 22+, npm ci, npm run build, npm test. Сборка включает транспорт VK Bridge без QA-логгера. При ошибке 3 в Bridge для методов статистики выполняется резервный POST к API VK. Хост из VKWebAppGetConfig проверяется по списку api.vk.ru и api.vk.com. Перенаправления запрещены. Токен передаётся только в теле POST. attempts содержит только метод, канал, результат, тип и номер ошибки. В posts сохраняются доступные счётчики просмотров, лайков, комментариев и репостов за всё время для записей периода. Просмотры не равны охвату. Выгрузка создаётся локально.
 
 Источники — [схема VK API 5.199](https://github.com/VKCOM/vk-api-schema/blob/master/stats/methods.json), [VK Bridge](https://github.com/VKCOM/vk-bridge), [типизация версии 3.1.0](https://www.npmjs.com/package/@vkontakte/vk-bridge/v/3.1.0).
 

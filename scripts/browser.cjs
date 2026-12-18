@@ -8,6 +8,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  p.on('console',m=>log.push(m.text()));p.on('pageerror',e=>console.log(e.message));
  await p.route('**/*',r=>{
    const u=new URL(r.request().url());
+   if(u.hostname==='api.vk.ru')return r.fulfill({headers:{'Access-Control-Allow-Origin':'https://test.invalid'},json:{response:u.pathname.endsWith('PostReach')?[{post_id:8,reach_total:100}]:[{period_from:1790000000}]}});
    if(u.hostname==='vk.ru')return r.fulfill({contentType:'text/html',body:`<script>
    window.calls=[];
    onmessage=e=>{
@@ -18,6 +19,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
     if(handler==='VKWebAppCheckAllowedScopes')data.result=[{scope:'stats',allowed:true}];
     if(method)data.response=method==='groups.getById'?{groups:[{id:12,screen_name:'producergoroda'}]}:method==='wall.get'?{items:[{owner_id:-12,date:1790000000,id:8}],count:1}:method==='stats.get'?[{period_from:1790000000}]:[{post_id:8,reach_total:100}];
     if(handler==='VKWebAppGetAuthToken')Object.assign(data,window.deny?{error_type:'denied',error_data:{error_code:7}}:{access_token:'dummy-test-secret',scope:'stats'});
+    if(handler==='VKWebAppGetConfig')data.api_host='api.vk.ru';
+    if(window.fallback && method?.startsWith('stats.'))Object.assign(data,{error_type:'api_error',error_data:{error_code:3}});
     e.source.postMessage({type:handler+'Result',data},e.origin);
    }</script><iframe width="340" height="680" src="https://test.invalid/?vk_app_id=54975640&vk_log=1"></iframe>`});
    return r.fulfill({path:u.pathname==='/'?'index.html':'.'+u.pathname});
@@ -33,6 +36,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  assert.equal(JSON.parse(result.report).reach[0].reach_total,100);
  assert(!result.logger&&!result.storage&&!result.report.includes('dummy-test-secret')&&!log.join('').includes('dummy-test-secret'));
  console.log(await p.evaluate(()=>calls),result.width);
+ await p.evaluate(()=>window.fallback=true);
+ await frame.click('#start');
+ await frame.getByText(/stats.getPostReach · HTTPS · успешно/).waitFor();
+ assert((await frame.innerText('#status')).includes('api_error № 3'));
  await p.evaluate(()=>window.deny=true);
  await frame.click('#start');await frame.waitForSelector('#download',{state:'hidden'});
  await frame.getByText(/нет прав/).waitFor();

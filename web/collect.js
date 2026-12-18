@@ -6,21 +6,69 @@ export function code(e) {
   const n = d?.error_reason?.error_code ?? d?.error_code ?? d?.error?.error_code;
   return Number.isInteger(n) ? n : 'unknown';
 }
-export function client(send,token,wait=sleep){
-  return async (method,params)=>{
+function diagnostic(e){
+  const source=['api_error','client_error','auth_error','network','config','invalid_response'].includes(e?.error_type)
+    ?e.error_type:'unknown';
+  return {error_type:source,error_code:code(e)};
+}
+
+// Only allow the official API endpoints. Never use a host from launch parameters.
+export function endpoint(value){
+  if(typeof value!=='string')return null;
+  const host=value.replace(/^https:\/\//,'').replace(/\/(method\/?)?$/,'');
+  return ['api.vk.ru','api.vk.com'].includes(host)?'https://'+host+'/method/':null;
+}
+export function client(send,token,wait=sleep,http=fetch){
+  const attempts=[];
+  let config;
+  async function direct(method,params){
+    config??=send('VKWebAppGetConfig',{}).then(c=>endpoint(c.api_host)).catch(()=>null);
+    const base=await config;
+    if(!base)throw {error_type:'config'};
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),15000);
+    try{
+      const response=await http(base+method,{
+        method:'POST',body:new URLSearchParams(params),credentials:'omit',
+        redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal
+      });
+      return await response.json();
+    }catch{throw {error_type:'network'}}
+    finally{clearTimeout(timer)}
+  }
+  async function api(method,params){
+    const args={...params,v:'5.199',access_token:token};
+    const stats=['stats.get','stats.getPostReach'].includes(method);
+    let route='bridge';
     for(let i=0;;i++){
       await wait(380 + 1000*i);
       try {
-        const r=await send('VKWebAppCallAPIMethod',{method,params:{...params,v:'5.199',access_token:token}});
-        if(r.error) throw r.error;
-        if(r.response==null) throw Error();
+        const r=route==='bridge'?await send('VKWebAppCallAPIMethod',{method,params:args}):await direct(method,args);
+        if(r?.error)throw {error_type:'api_error',error_data:r.error};
+        if(r?.response==null || (stats&&!Array.isArray(r.response))) throw {error_type:'invalid_response'};
+        if(stats)attempts.push({method,route,ok:true});
         return r.response;
       } catch(e) {
-        const n=code(e);
-        if(n!==6 || i>=2) throw {error_code:n};
+        const err=diagnostic(e);
+        if(stats)attempts.push({method,route,ok:false,...err});
+        if(stats && route==='bridge' && err.error_code===3 && err.error_type!=='auth_error'){
+          route='https';
+          continue;
+        }
+        if(err.error_code!==6 || i>=2) throw err;
       }
     }
-  };
+  }
+  api.attempts=attempts;
+  return api;
+}
+function postSummary(p){
+  const row={post_id:p.id,date:p.date};
+  for(const key of ['views','likes','comments','reposts']){
+    const count=p[key]?.count;
+    if(Number.isSafeInteger(count)&&count>=0)row[key]=count;
+  }
+  return row;
 }
 const inside = t => t>=from && t<until;
 const timestamp = t => /^\d{4}-\d\d-\d\d$/.test(t) ? Date.parse(t+'T00:00:00+03:00')/1000 : Number(t);
@@ -31,8 +79,8 @@ export async function collect(api,progress=()=>{},manual=[]){
   const id=group?.id;
   if(!Number.isSafeInteger(id)||id<=0||group.screen_name?.toLowerCase()!=='producergoroda') throw Error();
   const out={group_id:id,from,until_exclusive:until,timezone:'Europe/Moscow',
-    collected_at:new Date().toISOString(),days:[],posts:[],reach:[],errors:[],checks:{}};
-  const fail=(method,e,ids)=>out.errors.push({method,code:code(e),ids});
+    collected_at:new Date().toISOString(),days:[],posts:[],reach:[],errors:[],checks:{},attempts:api.attempts??[]};
+  const fail=(method,e,ids)=>out.errors.push({method,code:code(e),source:diagnostic(e).error_type,ids});
   const daily={group_id:id,timestamp_from:from,timestamp_to:until-1,interval:'day',intervals_count:91,extended:1};
   progress('Запрашиваем статистику сообщества…');
   try{
@@ -42,6 +90,7 @@ export async function collect(api,progress=()=>{},manual=[]){
   }catch(e){fail('stats.get',e)}
   const posts=new Map();
   let probe;
+  const dates=[];
   try{
     for(let offset=0;;offset+=100){
       progress('Проверяем стену · найдено записей '+posts.size);
@@ -50,8 +99,9 @@ export async function collect(api,progress=()=>{},manual=[]){
       for(const p of page.items){
         if(p.owner_id!==-id||!Number.isSafeInteger(p.id)||p.id<=0) continue;
         probe??=p.id;
+        if(Number.isSafeInteger(p.date)&&!p.is_pinned)dates.push(p.date);
         if(!p.is_pinned && p.date<from) past=true;
-        if(inside(p.date)) posts.set(p.id,p.date);
+        if(inside(p.date)) posts.set(p.id,postSummary(p));
       }
       if(past||!page.items.length||offset+page.items.length>=page.count)break;
       if(offset>=99900)throw Error();
@@ -63,11 +113,12 @@ export async function collect(api,progress=()=>{},manual=[]){
     try{
       const data=await api('wall.getById',{posts:'-'+id+'_'+post_id});
       const p=(data.items??data)[0];
-      if(p?.owner_id===-id && p.id===post_id && inside(p.date))posts.set(p.id,p.date);
+      if(p?.owner_id===-id && p.id===post_id && inside(p.date))posts.set(p.id,postSummary(p));
       else probe=post_id;
     }catch(e){probe=post_id;fail('wall.getById',e,[post_id])}
   }
-  out.posts=Array.from(posts,([post_id,date])=>({post_id,date}));
+  out.posts=[...posts.values()];
+  if(dates.length)out.checks.wall_range=[dates.reduce((a,b)=>Math.min(a,b)),dates.reduce((a,b)=>Math.max(a,b))];
   const ids=[...posts.keys()];
   if(!ids.length && probe) ids.push(probe);
   if(!ids.length)out.checks.reach='no_id';
@@ -81,7 +132,7 @@ export async function collect(api,progress=()=>{},manual=[]){
       out.reach.push(...rows.filter(x=>batch.includes(Number(x.post_id))&&posts.has(Number(x.post_id))));
     }catch(e){
       fail('stats.getPostReach',e,batch);
-      if([5,7,15,27,28].includes(code(e)))break;
+      if([3,5,7,15,27,28].includes(code(e))||['config','network'].includes(e?.error_type))break;
     }
   }
   if(out.checks.daily){
@@ -89,6 +140,12 @@ export async function collect(api,progress=()=>{},manual=[]){
       await api('stats.get',{...daily,timestamp_from:until-86400,intervals_count:1});
       out.checks.reuse=true;
     }catch(e){fail('stats.get.repeat',e)}
+  }
+  if(!out.checks.daily){
+    try{
+      const again=await api('groups.getById',{group_id:'producergoroda'});
+      out.checks.group_reuse=(again.groups??again)[0]?.id===id;
+    }catch(e){fail('groups.getById.repeat',e)}
   }
   return out;
 }

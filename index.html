@@ -3,10 +3,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.vk.ru https://api.vk.com; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
 <title>PG Media Analytics · ВКонтакте</title>
 <link rel="stylesheet" href="web/style.css">
-<script defer src="web/bridge.js"></script><script type="module" src="web/app.js"></script>
+<script defer src="web/bridge.js"></script><script type="module" src="web/app.js?v=2"></script>
 </head><body>
 <main><header><b>ПГ</b> PG Media Analytics</header>
 <h1>Статистика ВКонтакте</h1>
@@ -20,5 +20,5 @@
 <button id="start">Разрешить доступ и получить данные</button>
 <a id="download" hidden download="pg-vk-2026-09-11.json">Скачать JSON</a>
 </section>
-<footer>Запрашиваем только право stats. Токен используется в памяти на время проверки. Данные можно сохранить отдельным файлом без токена.</footer>
+<footer>Проверка 2 · Запрашиваем только право stats. При ошибке № 3 повторяем запрос напрямую к API ВКонтакте. Токен используется в памяти на время проверки. Данные можно сохранить отдельным файлом без токена.</footer>
 </main></body></html>

@@ -1,4 +1,4 @@
-import {client,collect,code} from './collect.js';
+import {client,collect,code} from './collect.js?v=2';
 const $=id=>document.getElementById(id);
 const show=s=>{$('status').textContent=s};
 const bridge=window.vkBridge;
@@ -73,10 +73,27 @@ $('start').onclick=async()=>{
     check.expires_reported_by_vk=Number.isSafeInteger(auth.expires)?auth.expires:null;
     stage='Подготовка файла';
     const lines=['Авторизация прошла успешно.',
-      'stats.get · '+(check.daily?'интервалов за период — '+result.days.length:'нет данных'),
-      'stats.getPostReach · '+(check.reach==='probe_only'?'проверен вне выборки':check.reach==='no_id'?'нужен ID записи':'получено записей '+result.reach.length+' из '+result.posts.length),
-      'Повторный запрос без входа · '+(check.reuse?'успешен':'не подтверждён'),
-      ...result.errors.map(e=>e.method+' · '+describe(e.code))];
+      'Стена · записей за период — '+result.posts.length+(check.wall?'':' (проверена не полностью)')];
+    if(check.wall_range){
+      const fmt=t=>new Date((t+10800)*1000).toISOString().slice(0,10);
+      lines.push('Проверены даты на стене · '+check.wall_range.map(fmt).join(' — '));
+    }
+    const seen=new Set();
+    for(const a of result.attempts){
+      const route=a.route==='https'?'HTTPS':'Bridge';
+      const reason=({network:'сеть или CORS',config:'нет доверенного адреса API',invalid_response:'неожиданный ответ'})[a.error_type]
+        ?? (a.error_type+' № '+a.error_code+(a.error_type==='api_error'&&a.error_code===3?' (неизвестный метод)':''));
+      const label=a.method+' · '+route+' · '+(a.ok?'успешно':reason);
+      if(!seen.has(label))lines.push(label);
+      seen.add(label);
+    }
+    if(check.daily)lines.push('Дневных интервалов — '+result.days.length);
+    if(check.reach==='called')lines.push('Охват получен для '+result.reach.length+' из '+result.posts.length+' записей.');
+    if(check.reach==='no_id')lines.push('Для проверки охвата нужен ID записи.');
+    if(check.reach==='probe_only')lines.push('Пробный запрос охвата вне выборки.');
+    lines.push(check.daily?'Повтор stats.get · '+(check.reuse?'успешен':'ошибка'):
+      'Повтор stats.get не выполнялся.'+(check.group_reuse?' Повтор groups.getById успешен.':''));
+    for(const e of result.errors)if(!e.method.startsWith('stats.'))lines.push(e.method+' · '+describe(e.code));
     if(result.reach.length)lines.push('Охват указан на момент запроса для публикаций за выбранный период.');
     show(lines.join('\n'));
     const json=JSON.stringify(result,(key,v)=>/token|secret|request_params|authorization/i.test(key)?undefined:v,2);
