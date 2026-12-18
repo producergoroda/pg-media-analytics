@@ -1,0 +1,19 @@
+name: VK connectivity without credentials
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - server/vk-check.mjs
+      - .github/workflows/vk-check.yml
+permissions:
+  contents: read
+jobs:
+  connectivity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: node server/vk-check.mjs
