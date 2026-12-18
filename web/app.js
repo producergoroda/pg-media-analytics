@@ -1,4 +1,4 @@
-import {client,collectBoth,code} from './collect.js?v=4';
+import {client,collect,code} from './collect.js?v=5';
 const $=id=>document.getElementById(id);
 const show=s=>{$('status').textContent=s};
 const bridge=window.vkBridge;
@@ -67,19 +67,16 @@ $('start').onclick=async()=>{
       return show('VK не выдал право stats. Проверьте разрешения приложения.');
     }
     stage='groups.getById';
-    const result=await collectBoth(()=>client(send,auth.access_token),show,post?[Number(post)]:[]);
+    const result=await collect(client(send,auth.access_token),show,post?[Number(post)]:[]);
     const check=result.checks;
     check.stats_previously_allowed=previousGrant;
     check.expires_reported_by_vk=Number.isSafeInteger(auth.expires)?auth.expires:null;
     stage='Подготовка файла';
     const lines=['Авторизация прошла успешно.'];
-    for(const source of [result.archive,result]){
-      if(!source)continue;
-      lines.push('',(source.group_name||'Сообщество')+' · '+(source.group_id||'@producergoroda'));
-      if(source.unavailable||!source.group_id){
-        lines.push('Ошибка получения сообщества · '+describe(source.code??source.errors[0].code));
-        continue;
-      }
+    {
+      const source=result;
+      lines.push((source.group_name||'Сообщество')+' · @'+source.screen_name+' · ID '+source.group_id);
+      lines.push(source.checks.archive_id_match?'ID совпал с сентябрьским архивом.':'ID отличается от архивной стены 233032708.');
       const c=source.checks;
       lines.push('Записей за период — '+source.posts.length+(c.wall?'':' (неполная проверка)'));
       if(c.archive_matches!=null)lines.push('Совпадений с архивом — '+c.archive_matches+' из 4');

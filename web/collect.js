@@ -72,13 +72,13 @@ const inside = t => t>=from && t<until;
 const timestamp = t => /^\d{4}-\d\d-\d\d$/.test(t) ? Date.parse(t+'T00:00:00+03:00')/1000 : Number(t);
 
 export const archiveId=233032708;
-export async function collect(api,progress=()=>{},manual=[],archive=false){
-  const target=archive?archiveId:'producergoroda';
+export async function collect(api,progress=()=>{},manual=[]){
+  const target='producer_goroda';
   const g=await api('groups.getById',{group_id:target});
   const group=(g.groups??g)[0];
   const id=group?.id;
-  if(!Number.isSafeInteger(id)||id<=0||(archive?id!==archiveId:group.screen_name?.toLowerCase()!=='producergoroda')) throw Error();
-  const out={version:4,group_id:id,from,until_exclusive:until,timezone:'Europe/Moscow',
+  if(!Number.isSafeInteger(id)||id<=0||group.screen_name?.toLowerCase()!==target) throw Error();
+  const out={version:5,screen_name:target,group_id:id,from,until_exclusive:until,timezone:'Europe/Moscow',
     collected_at:new Date().toISOString(),days:[],posts:[],reach:[],errors:[],checks:{},attempts:api.attempts??[]};
   if(typeof group.name==='string')out.group_name=group.name;
   if([0,1].includes(group.is_admin))out.checks.is_admin=Boolean(group.is_admin);
@@ -114,7 +114,8 @@ export async function collect(api,progress=()=>{},manual=[],archive=false){
   }catch(e){fail('wall.get',e)}
   // Known September links from the association's register. Use only live VK
   // responses, verify owner and date, and never inject archived view counts.
-  if(archive){
+  out.checks.archive_id_match=id===archiveId;
+  if(out.checks.archive_id_match){
     const missing=[106,107,108,109].filter(n=>!posts.has(n));
     if(missing.length){
       try{
@@ -173,16 +174,4 @@ export async function collect(api,progress=()=>{},manual=[],archive=false){
     catch(e){fail('groups.getById.https',e)}
   }
   return out;
-}
-
-export async function collectBoth(makeClient,progress,manual){
-  let current;
-  try{current=await collect(makeClient(),progress,manual)}
-  catch(e){current={version:4,checks:{},posts:[],days:[],reach:[],attempts:[],errors:[{method:'groups.getById',code:code(e)}]}}
-  if(current.group_id!==archiveId){
-    try{
-      current.archive=await collect(makeClient(),msg=>progress('Стена '+archiveId+' · '+msg),[],true);
-    }catch(e){current.archive={group_id:archiveId,unavailable:true,code:code(e)}}
-  }
-  return current;
 }

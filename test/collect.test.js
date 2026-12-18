@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {collect,client,from,until} from '../web/collect.js';
-const group={groups:[{id:14,screen_name:'producergoroda'}]};
+const group={groups:[{id:14,screen_name:'producer_goroda'}]};
 const post=(id,date)=>({id,date,owner_id:-14});
 test('MSK boundaries, pinned post, pagination, batching, repeat',async()=>{
   assert.equal(until-from,91*86400);
@@ -104,15 +104,26 @@ test('absent config and December-only wall do not contaminate the autumn report'
   assert.deepEqual(r.reach,[]);
   assert.deepEqual(r.posts,[]);
 });
-test('keep current and archived walls separate, validate historical post IDs',async()=>{
-  const {collectBoth,archiveId}=await import('../web/collect.js');
-  const r=await collectBoth(()=>async(m,p)=>{
-    if(m==='groups.getById')return p.group_id===archiveId?{groups:[{id:archiveId}]}:group;
+test('validate archived post IDs when the handle matches',async()=>{
+  const {archiveId}=await import('../web/collect.js');
+  const r=await collect(async(m,p)=>{
+    if(m==='groups.getById'){
+      assert.equal(p.group_id,'producer_goroda');
+      return {groups:[{id:archiveId,screen_name:p.group_id}]};
+    }
     if(m==='wall.get')return {count:1,items:[{id:1,owner_id:p.owner_id,date:until+1}]};
     if(m==='wall.getById')return {items:[{owner_id:-archiveId,id:106,date:from,views:{count:33}},{owner_id:-14,id:107,date:from},{owner_id:-archiveId,id:108,date:until}]};
     throw {error_code:3};
   },()=>{},[]);
-  assert.equal(r.posts.length,0);
-  assert.equal(r.archive.checks.archive_matches,1);
-  assert.deepEqual(r.archive.posts,[{post_id:106,date:from,views:33}]);
+  assert.equal(r.checks.archive_id_match,true);
+  assert.equal(r.checks.archive_matches,1);
+  assert.deepEqual(r.posts,[{post_id:106,date:from,views:33}]);
+});
+test('stop before collection if VK returns the previous handle',async()=>{
+  const calls=[];
+  await assert.rejects(collect(async(m,p)=>{
+    calls.push([m,p.group_id]);
+    return {groups:[{id:244032903,screen_name:'producergoroda'}]};
+  }));
+  assert.deepEqual(calls,[['groups.getById','producer_goroda']]);
 });
