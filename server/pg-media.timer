@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily PG Media Analytics snapshots
+
+[Timer]
+OnCalendar=*-*-* 07:30:00 Europe/Moscow
+Persistent=true
+Unit=pg-media.service
+
+[Install]
+WantedBy=timers.target

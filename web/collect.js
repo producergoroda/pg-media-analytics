@@ -68,11 +68,15 @@ function postSummary(p){
   }
   return row;
 }
-const inside = t => t>=from && t<until;
+const autumn={from,until};
 const timestamp = t => /^\d{4}-\d\d-\d\d$/.test(t) ? Date.parse(t+'T00:00:00+03:00')/1000 : Number(t);
 
 export const archiveId=233032708;
-export async function collect(api,progress=()=>{},manual=[]){
+export async function collect(api,progress=()=>{},manual=[],period=autumn){
+  const {from,until}=period;
+  const inside=t=>t>=from && t<until;
+  const count=(until-from)/86400;
+  if(!Number.isInteger(count)||count<1||count>91)throw Error('invalid date range');
   const target='producer_goroda';
   const g=await api('groups.getById',{group_id:target});
   const group=(g.groups??g)[0];
@@ -83,7 +87,7 @@ export async function collect(api,progress=()=>{},manual=[]){
   if(typeof group.name==='string')out.group_name=group.name;
   if([0,1].includes(group.is_admin))out.checks.is_admin=Boolean(group.is_admin);
   const fail=(method,e,ids)=>out.errors.push({method,code:code(e),source:diagnostic(e).error_type,ids});
-  const daily={group_id:id,timestamp_from:from,timestamp_to:until-1,interval:'day',intervals_count:91,extended:1};
+  const daily={group_id:id,timestamp_from:from,timestamp_to:until-1,interval:'day',intervals_count:count,extended:1};
   progress('Запрашиваем статистику сообщества…');
   try{
     const rows=await api('stats.get',daily);
@@ -115,7 +119,7 @@ export async function collect(api,progress=()=>{},manual=[]){
   // Known September links from the association's register. Use only live VK
   // responses, verify owner and date, and never inject archived view counts.
   out.checks.archive_id_match=id===archiveId;
-  if(out.checks.archive_id_match){
+  if(out.checks.archive_id_match && from===autumn.from && until===autumn.until){
     const missing=[106,107,108,109].filter(n=>!posts.has(n));
     if(missing.length){
       try{
@@ -154,7 +158,7 @@ export async function collect(api,progress=()=>{},manual=[]){
       out.reach.push(...rows.filter(x=>batch.includes(Number(x.post_id))&&posts.has(Number(x.post_id))));
     }catch(e){
       fail('stats.getPostReach',e,batch);
-      if([3,5,7,15,27,28].includes(code(e))||['config','network'].includes(e?.error_type))break;
+      if([-3,3,5,7,15,27,28].includes(code(e))||['config','network'].includes(e?.error_type))break;
     }
   }
   if(out.checks.daily){

@@ -1,0 +1,20 @@
+[Unit]
+Description=PG Media Analytics collection
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pg-media
+Group=pg-media
+StateDirectory=pg-media
+StateDirectoryMode=0700
+Environment=PG_MEDIA_DIR=/var/lib/pg-media
+WorkingDirectory=/opt/pg-media-analytics
+ExecStart=/usr/bin/python3 -B /opt/pg-media-analytics/server/daily.py
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+LimitCORE=0

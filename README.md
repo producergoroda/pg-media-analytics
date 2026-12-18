@@ -1,5 +1,9 @@
 # PG Media Analytics
 
+[Серверные подключения и MCP](server/README.md) · [MAX](integrations/max/README.md) · [RUTUBE](integrations/rutube/README.md)
+
+## Мини-приложение ВКонтакте
+
 Проверка доступа к статистике [сообщества](https://vk.ru/producer_goroda) через [мини-приложение 54975640](https://vk.ru/app54975640). Статика для GitHub Pages из корня main. В разделе размещения VK укажите HTTPS-адрес Pages с завершающим слешем. Начните с веб-версии VK для компьютера. Прямое открытие страницы не даёт прав VK.
 
 ## Запуск
