@@ -19,7 +19,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
     if(handler==='VKWebAppCheckAllowedScopes')data.result=[{scope:'stats',allowed:true}];
     if(method)data.response=method==='groups.getById'?{groups:[{id:12,screen_name:'producergoroda'}]}:method==='wall.get'?{items:[{owner_id:-12,date:1790000000,id:8}],count:1}:method==='stats.get'?[{period_from:1790000000}]:[{post_id:8,reach_total:100}];
     if(handler==='VKWebAppGetAuthToken')Object.assign(data,window.deny?{error_type:'denied',error_data:{error_code:7}}:{access_token:'dummy-test-secret',scope:'stats'});
-    if(handler==='VKWebAppGetConfig')data.api_host='api.vk.ru';
+    if(handler==='VKWebAppGetConfig')throw Error('unexpected config request');
     if(window.fallback && method?.startsWith('stats.'))Object.assign(data,{error_type:'api_error',error_data:{error_code:3}});
     e.source.postMessage({type:handler+'Result',data},e.origin);
    }</script><iframe width="340" height="680" src="https://test.invalid/?vk_app_id=54975640&vk_log=1"></iframe>`});

@@ -49,7 +49,7 @@ test('no wall records, no false reach success',async()=>{
   const r=await collect(async m=>m==='groups.getById'?group:m==='wall.get'?{items:[],count:0}:[]);
   assert.equal(r.checks.reach,'no_id');
 });
-test('Bridge error 3 uses token only in a POST to the configured VK API',async()=>{
+test('Bridge error 3 uses token only in a POST to the fixed VK API',async()=>{
   const send=async name=>{
     if(name==='VKWebAppGetConfig')return {api_host:'https://api.vk.ru/'};
     throw {error_type:'client_error',error_data:{error_code:3,error_reason:'private'}};
@@ -68,20 +68,39 @@ test('Bridge error 3 uses token only in a POST to the configured VK API',async()
   assert(!JSON.stringify(api.attempts).includes('private'));
 });
 test('untrusted host refused, wall counters retained on error 3',async()=>{
-  let requests=0;
+  const requests=[];
   const api=client(async(name,args)=>{
     if(name==='VKWebAppGetConfig')return {api_host:'https://api.vk.ru.example.org'};
     if(args.method==='groups.getById')return {response:group};
     if(args.method==='wall.get')return {response:{items:[{...post(1,from),views:{count:11},likes:{count:0},text:'private'}],count:1}};
     throw {error_type:'api_error',error_data:{error_code:3,request_params:['private']}};
-  },'private',async()=>{},async()=>{requests++});
+  },'private',async()=>{},async url=>{
+    requests.push(url);
+    return {json:async()=>url.endsWith('groups.getById')?{response:group}:{error:{error_code:3,request_params:['private']}}};
+  });
   const result=await collect(api);
-  assert.equal(requests,0);
+  assert.deepEqual(requests,['stats.get','stats.getPostReach','groups.getById'].map(m=>'https://api.vk.ru/method/'+m));
+  assert.equal(result.checks.https_group_match,true);
   assert.equal(result.checks.group_reuse,true);
   assert.equal(result.checks.reuse,undefined);
   assert.equal(result.posts[0].views,11);
   assert.equal(result.posts[0].likes,0);
-  assert.equal(result.errors[0].source,'config');
+  assert.equal(result.errors[0].source,'api_error');
   assert.equal(result.attempts[0].error_type,'api_error');
   assert(!JSON.stringify(result).includes('private'));
+});
+test('absent config and December-only wall do not contaminate the autumn report',async()=>{
+  const api=client(async(name,args)=>{
+    assert.equal(name,'VKWebAppCallAPIMethod');
+    if(args.method==='groups.getById')return {response:group};
+    if(args.method==='wall.get')return {response:{items:[post(1,until+604800)],count:1}};
+    throw {error_type:'api_error',error_data:{error_code:3}};
+  },'fixture',async()=>{},async url=>({json:async()=>({response:url.endsWith('PostReach')?[{post_id:1,reach_total:42}]:[{period_from:from}]})}));
+  const r=await collect(api);
+  assert.equal(r.checks.wall_owner_total,1);
+  assert.equal(r.checks.reach,'probe_only');
+  assert.equal(r.checks.reuse,true);
+  assert.equal(r.days.length,1);
+  assert.deepEqual(r.reach,[]);
+  assert.deepEqual(r.posts,[]);
 });

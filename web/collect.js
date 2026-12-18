@@ -7,24 +7,18 @@ export function code(e) {
   return Number.isInteger(n) ? n : 'unknown';
 }
 function diagnostic(e){
-  const source=['api_error','client_error','auth_error','network','config','invalid_response'].includes(e?.error_type)
+  const source=['api_error','client_error','auth_error','network','invalid_response'].includes(e?.error_type)
     ?e.error_type:'unknown';
   return {error_type:source,error_code:code(e)};
 }
 
-// Only allow the official API endpoints. Never use a host from launch parameters.
-export function endpoint(value){
-  if(typeof value!=='string')return null;
-  const host=value.replace(/^https:\/\//,'').replace(/\/(method\/?)?$/,'');
-  return ['api.vk.ru','api.vk.com'].includes(host)?'https://'+host+'/method/':null;
-}
+// Same fixed HTTPS base as VKCOM/vk-dev-agent-kit, packages/dev-mcp/src/config.ts.
+// Neither launch arguments nor a Bridge response can change the destination.
+const base='https://api.vk.ru/method/';
 export function client(send,token,wait=sleep,http=fetch){
   const attempts=[];
-  let config;
   async function direct(method,params){
-    config??=send('VKWebAppGetConfig',{}).then(c=>endpoint(c.api_host)).catch(()=>null);
-    const base=await config;
-    if(!base)throw {error_type:'config'};
+    if(!['stats.get','stats.getPostReach','groups.getById'].includes(method))throw Error();
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),15000);
     try{
@@ -36,21 +30,21 @@ export function client(send,token,wait=sleep,http=fetch){
     }catch{throw {error_type:'network'}}
     finally{clearTimeout(timer)}
   }
-  async function api(method,params){
+  async function api(method,params,control=false){
     const args={...params,v:'5.199',access_token:token};
     const stats=['stats.get','stats.getPostReach'].includes(method);
-    let route='bridge';
+    let route=control?'https':'bridge';
     for(let i=0;;i++){
       await wait(380 + 1000*i);
       try {
         const r=route==='bridge'?await send('VKWebAppCallAPIMethod',{method,params:args}):await direct(method,args);
         if(r?.error)throw {error_type:'api_error',error_data:r.error};
         if(r?.response==null || (stats&&!Array.isArray(r.response))) throw {error_type:'invalid_response'};
-        if(stats)attempts.push({method,route,ok:true});
+        if(stats||control)attempts.push({method,route,ok:true});
         return r.response;
       } catch(e) {
         const err=diagnostic(e);
-        if(stats)attempts.push({method,route,ok:false,...err});
+        if(stats||control)attempts.push({method,route,ok:false,...err});
         if(stats && route==='bridge' && err.error_code===3 && err.error_type!=='auth_error'){
           route='https';
           continue;
@@ -59,6 +53,10 @@ export function client(send,token,wait=sleep,http=fetch){
       }
     }
   }
+  api.checkDirect=async id=>{
+    const g=await api('groups.getById',{group_id:id},true);
+    return (g.groups??g)[0]?.id===id;
+  };
   api.attempts=attempts;
   return api;
 }
@@ -78,8 +76,10 @@ export async function collect(api,progress=()=>{},manual=[]){
   const group=(g.groups??g)[0];
   const id=group?.id;
   if(!Number.isSafeInteger(id)||id<=0||group.screen_name?.toLowerCase()!=='producergoroda') throw Error();
-  const out={group_id:id,from,until_exclusive:until,timezone:'Europe/Moscow',
+  const out={version:3,group_id:id,from,until_exclusive:until,timezone:'Europe/Moscow',
     collected_at:new Date().toISOString(),days:[],posts:[],reach:[],errors:[],checks:{},attempts:api.attempts??[]};
+  if(typeof group.name==='string')out.group_name=group.name;
+  if([0,1].includes(group.is_admin))out.checks.is_admin=Boolean(group.is_admin);
   const fail=(method,e,ids)=>out.errors.push({method,code:code(e),source:diagnostic(e).error_type,ids});
   const daily={group_id:id,timestamp_from:from,timestamp_to:until-1,interval:'day',intervals_count:91,extended:1};
   progress('Запрашиваем статистику сообщества…');
@@ -95,6 +95,8 @@ export async function collect(api,progress=()=>{},manual=[]){
     for(let offset=0;;offset+=100){
       progress('Проверяем стену · найдено записей '+posts.size);
       const page=await api('wall.get',{owner_id:-id,offset,count:100,filter:'owner'});
+      if(offset===0&&Number.isSafeInteger(page.count))out.checks.wall_owner_total=page.count;
+      if(!Array.isArray(page.items))throw {error_type:'invalid_response'};
       let past=false;
       for(const p of page.items){
         if(p.owner_id!==-id||!Number.isSafeInteger(p.id)||p.id<=0) continue;
@@ -120,7 +122,10 @@ export async function collect(api,progress=()=>{},manual=[]){
   out.posts=[...posts.values()];
   if(dates.length)out.checks.wall_range=[dates.reduce((a,b)=>Math.min(a,b)),dates.reduce((a,b)=>Math.max(a,b))];
   const ids=[...posts.keys()];
-  if(!ids.length && probe) ids.push(probe);
+  if(!ids.length && probe){
+    out.checks.probe_outside_selection=true;
+    ids.push(probe);
+  }
   if(!ids.length)out.checks.reach='no_id';
   for(let i=0;i<ids.length;i+=30){
     const batch=ids.slice(i,i+30);
@@ -146,6 +151,10 @@ export async function collect(api,progress=()=>{},manual=[]){
       const again=await api('groups.getById',{group_id:'producergoroda'});
       out.checks.group_reuse=(again.groups??again)[0]?.id===id;
     }catch(e){fail('groups.getById.repeat',e)}
+  }
+  if(api.checkDirect && out.attempts.some(a=>a.route==='https') && !out.attempts.some(a=>a.route==='https'&&a.ok)){
+    try{out.checks.https_group_match=await api.checkDirect(id)}
+    catch(e){fail('groups.getById.https',e)}
   }
   return out;
 }
