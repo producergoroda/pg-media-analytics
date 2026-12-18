@@ -77,7 +77,7 @@ export async function collect(api,progress=()=>{},manual=[]){
   const g=await api('groups.getById',{group_id:target});
   const group=(g.groups??g)[0];
   const id=group?.id;
-  if(!Number.isSafeInteger(id)||id<=0||group.screen_name?.toLowerCase()!==target) throw Error();
+  if(id!==archiveId||group.screen_name?.toLowerCase()!==target) throw {error_code:-2};
   const out={version:5,screen_name:target,group_id:id,from,until_exclusive:until,timezone:'Europe/Moscow',
     collected_at:new Date().toISOString(),days:[],posts:[],reach:[],errors:[],checks:{},attempts:api.attempts??[]};
   if(typeof group.name==='string')out.group_name=group.name;

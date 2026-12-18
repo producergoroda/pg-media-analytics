@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {collect,client,from,until} from '../web/collect.js';
-const group={groups:[{id:14,screen_name:'producer_goroda'}]};
-const post=(id,date)=>({id,date,owner_id:-14});
+const group={groups:[{id:233032708,screen_name:'producer_goroda'}]};
+const post=(id,date)=>({id,date,owner_id:-233032708});
 test('MSK boundaries, pinned post, pagination, batching, repeat',async()=>{
   assert.equal(until-from,91*86400);
   const sizes=[];
@@ -11,11 +11,12 @@ test('MSK boundaries, pinned post, pagination, batching, repeat',async()=>{
     if(m==='groups.getById')return group;
     if(m==='stats.get'){
       assert.equal(p.timestamp_to,until-1);
-      assert.equal(p.group_id,14);
+      assert.equal(p.group_id,233032708);
       times++;
       return [from-1,from,until-1,until].map(period_from=>({period_from}));
     }
-    assert.equal(p.owner_id,-14);
+    if(m==='wall.getById')return [];
+    assert.equal(p.owner_id,-233032708);
     if(m==='wall.get')return {count:102,items:p.offset?[post(101,from),post(102,from-1)]:
       [{...post(1,from-10),is_pinned:1},post(2,until),...Array.from({length:98},(_,i)=>post(i+3,until-1))]};
     assert.equal(m,'stats.getPostReach');
@@ -72,6 +73,7 @@ test('untrusted host refused, wall counters retained on error 3',async()=>{
   const api=client(async(name,args)=>{
     if(name==='VKWebAppGetConfig')return {api_host:'https://api.vk.ru.example.org'};
     if(args.method==='groups.getById')return {response:group};
+    if(args.method==='wall.getById')return {response:[]};
     if(args.method==='wall.get')return {response:{items:[{...post(1,from),views:{count:11},likes:{count:0},text:'private'}],count:1}};
     throw {error_type:'api_error',error_data:{error_code:3,request_params:['private']}};
   },'private',async()=>{},async url=>{
@@ -93,6 +95,7 @@ test('absent config and December-only wall do not contaminate the autumn report'
   const api=client(async(name,args)=>{
     assert.equal(name,'VKWebAppCallAPIMethod');
     if(args.method==='groups.getById')return {response:group};
+    if(args.method==='wall.getById')return {response:[]};
     if(args.method==='wall.get')return {response:{items:[post(1,until+604800)],count:1}};
     throw {error_type:'api_error',error_data:{error_code:3}};
   },'fixture',async()=>{},async url=>({json:async()=>({response:url.endsWith('PostReach')?[{post_id:1,reach_total:42}]:[{period_from:from}]})}));
@@ -126,4 +129,13 @@ test('stop before collection if VK returns the previous handle',async()=>{
     return {groups:[{id:244032903,screen_name:'producergoroda'}]};
   }));
   assert.deepEqual(calls,[['groups.getById','producer_goroda']]);
+});
+
+test('stop if the correct handle is reassigned to another owner',async()=>{
+  let calls=0;
+  await assert.rejects(collect(async()=>{
+    calls++;
+    return {groups:[{id:244032903,screen_name:'producer_goroda'}]};
+  }),e=>e.error_code===-2);
+  assert.equal(calls,1);
 });

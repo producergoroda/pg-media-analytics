@@ -1,4 +1,4 @@
-import {client,collect,code} from './collect.js?v=5';
+import {client,collect,code} from './collect.js?v=5.1';
 const $=id=>document.getElementById(id);
 const show=s=>{$('status').textContent=s};
 const bridge=window.vkBridge;
@@ -24,7 +24,7 @@ async function send(name,args){
   }finally{clearTimeout(timer)}
 }
 function describe(n){
-  return ({5:'токен недействителен',6:'лимит запросов',7:'нет прав',15:'доступ закрыт',100:'проверьте параметры','-1':'нет ответа VK',unknown:'нет ответа или отказ'})[n] || 'ошибка VK № '+n;
+  return ({5:'токен недействителен',6:'лимит запросов',7:'нет прав',15:'доступ закрыт',100:'проверьте параметры','-2':'Адрес или ID сообщества изменился. Сбор остановлен.','-1':'нет ответа VK',unknown:'нет ответа или отказ'})[n] || 'ошибка VK № '+n;
 }
 let previousGrant=null;
 async function init(){
